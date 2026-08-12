@@ -19,6 +19,7 @@
 function icon_lookup(name) =
     name == "quill" ? ["icons/quill.svg", [1040, 840], [523.2, 216.3]] :
     name == "skull" ? ["icons/skull.svg", [270, 366], [137.5, 137.3]] :
+    name == "ardboyz_logo" ? ["icons/ardboyz_logo.svg", [215.9, 279.4], [93.03, 207.56]] :
     undef;
 
 // Sum of a numeric vector.
