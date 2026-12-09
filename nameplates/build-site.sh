@@ -62,6 +62,9 @@ uv sync --frozen
 rm -rf "$out"
 uv run python src/generate.py --config "$here/editor.toml" --output "$out"
 
+# The gang import panel is a separate script that the page loads (see editor.toml).
+cp "$here/gang-import.js" "$out/gang-import.js"
+
 echo
 echo "Built $out"
 
