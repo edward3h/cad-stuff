@@ -6,3 +6,6 @@ text_on_OpenSCAD
 fonts-private/
 fonts/Caliban Angelus.ttf
 fonts/First Legion.ttf
+
+# Generated website
+out/
