@@ -1,0 +1,142 @@
+include <BOSL2/std.scad>
+include <text_on_OpenSCAD/text_on.scad>
+use <fonts/Underdog-Regular.ttf>
+use <fonts/Caliban Angelus.ttf>
+use <fonts/First Legion.ttf>
+use <fonts/ComicNeue-Bold.ttf>
+use <fonts/ConcertOne-Regular.ttf>
+use <fonts/UnifrakturMaguntia_Regular.16.ttf>
+use <fonts/Anton-Regular.ttf>
+
+Text = "Your name";
+
+Base_size = "25mm"; // [25mm, 28mm, 32mm, 40mm, 60mm vertical, 60x35 oval]
+
+Font = "Underdog"; // [Anton, Caliban Angelus, Comic Neue, ConcertOne, First Legion, Underdog, UnifrakturMaguntia]
+
+// Arc around base. When more than 90°, notches are added to show the 90° arc.
+Arc = 90; // [45:45°, 90:90°,120:120°,150:150°,180:180°]
+
+// Resizes text to best fit.
+Auto_text_size = true;
+
+// Set the text size manually. Ignored if auto text size is used. Approximately in mm, but varies with font selected.
+Text_size = 2.4; // .2
+
+/* [Adjustments] */
+
+// Adjust the horizontal position of the text, in mm.
+Adjust_horizontal = 0; // .1
+
+// Adjust the vertical position of the text, in mm.
+Adjust_vertical = 0; // .1
+
+/* [Hidden] */
+
+firstview = $vpr == [55, 0, 25]; //Detect that we just started OpenScad
+//Camera distance
+$vpd = firstview ? 55 : $vpd;
+//Camera translation 
+$vpt = firstview ? [2.3, 4.5, -1] : $vpt;
+//Camera rotation
+$vpr = firstview ? [75, 0, 70] : $vpr;
+
+// customizer label syntax doesn't work with font style syntax
+final_font = Font == "Comic Neue" ? "Comic Neue:style=Bold" : Font;
+
+plate_thickness = 1.4;
+
+text_extrusion = 0.6;
+
+// d is short for diameter
+// base sizes. Assume that dtop is always smaller than dbottom
+
+base_sizes = object([
+  ["25mm", object(height=4, dtop=23, dbottom=24.6,stretch=1)],
+  ["32mm", object(height=4.1, dtop=29, dbottom=31.9,stretch=1)],
+  ["40mm", object(height=4, dtop=36.1, dbottom=39.1,stretch=1)],
+  ["28mm", object(height=3.4, dtop=25.8, dbottom=28.1,stretch=1)],
+  ["60mm vertical", object(height=4, dtop=59.5, dbottom=59.5,stretch=1)],
+  ["60x35 oval", object(height=4.1,dtop=32,dbottom=34.4,stretch=58.8/34.4)],
+]);
+// 60x35 - top 32 - 56.4 bottom 34.4 - 58.8
+base = base_sizes[Base_size];
+
+// tiny value to avoid overlaps
+epsilon = 0.01;
+$fn = 128;
+
+base_slope_bottom = (base.dbottom - base.dtop) / 2;
+base_dhalf = (base.dtop + base.dbottom) / 2;
+
+// margin is irrelevant when text is manually sized
+margin = Auto_text_size ? [0.5, 0.5] : [0, 0];
+// compute auto text size and position
+// approximate using a flat surface
+mm_per_degree = base_dhalf * internal_pi / 360;
+surface = [
+  // width uses the diameter halfway between top and bottom
+  Arc * mm_per_degree,
+  // height use pythagoras for the slope side
+  sqrt(base_slope_bottom * base_slope_bottom + base.height * base.height),
+];
+echo("surface", surface);
+tm1 = textmetrics(font=final_font, size=1, text=Text);
+echo("tm1", tm1);
+ratios = [
+  (surface.x - margin.x * 2) / tm1.size.x,
+  (surface.y - margin.y * 2) / tm1.ascent,
+
+  // allow descender to drop into the bottom margin, but it can't be bigger than the margin
+  surface.y / (tm1.size.y + abs(tm1.descent) + epsilon),
+];
+
+echo("ratios", ratios);
+auto_size = min(ratios);
+
+final_size = Auto_text_size ? auto_size : Text_size;
+echo("final size", final_size);
+text_surface = [
+  final_size * tm1.size.x,
+  final_size * tm1.size.y,
+];
+
+echo("descent ", final_size * tm1.descent);
+
+horizontal_space_mm = (surface.x - text_surface.x) / 2;
+horizontal_space_degree = (horizontal_space_mm + Adjust_horizontal) / mm_per_degree;
+eastwest = horizontal_space_degree + ( (180 - Arc) / 2);
+
+updown = -(tm1.ascent * final_size) / 2 + Adjust_vertical;
+
+xscale(base.stretch)
+color("lightgrey") union() {
+    difference() {
+      zrot((180 - Arc) / 2 - 90) diff() {
+          pie_slice(height=base.height, ang=Arc, d1=base.dbottom + plate_thickness, d2=base.dtop + plate_thickness);
+          tag("remove") translate([-epsilon, -epsilon, -epsilon]) pie_slice(height=base.height + epsilon * 2, ang=Arc, d1=base.dbottom, d2=base.dtop);
+        }
+
+      if (Arc > 90) {
+        zrot(-90) zrot_copies([45, -45])
+            up(base.height + 0.5) xrot(-90) left(0.25) linear_extrude(base.dbottom) polygon([[0, 0], [0.5, 0], [0.5, 1], [0.25, 1.25], [0, 1]]);
+      }
+    }
+    text_on_cylinder(
+      Text, size=final_size, font=final_font, extrusion_height=text_extrusion, eastwest=eastwest, updown=updown,
+      [0, 0, 0], h=base.height, r1=(base.dbottom + plate_thickness) / 2, r2=(base.dtop + plate_thickness) / 2
+    );
+  }
+
+// Echo camera variables on console
+if ($preview) {
+  echo("Camera distance: ", $vpd);
+  echo("Camera translation vector: ", $vpt);
+  echo("Camera rotation vector: ", $vpr);
+}
+
+// debug top and bottom margins
+// if (margin.y > 0) {
+// #cyl(height=margin.y,d=base.dbottom+1+plate_thickness,anchor=BOTTOM);
+// up(base.height-margin.y) #cyl(height=margin.y,d=base.dbottom+1+plate_thickness,anchor=BOTTOM);
+// }

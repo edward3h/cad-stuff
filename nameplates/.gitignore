@@ -1,0 +1,8 @@
+# Local library symlinks (absolute paths into ~/.local/share/OpenSCAD)
+BOSL2
+text_on_OpenSCAD
+
+# Fonts without a confirmed licence for redistribution, and unused proprietary ones
+fonts-private/
+fonts/Caliban Angelus.ttf
+fonts/First Legion.ttf

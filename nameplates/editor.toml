@@ -1,0 +1,18 @@
+[project]
+head-extra = ''
+name = "Ordo Acerbus Nameplate Generator"
+
+[openscad]
+# font-source = "system"
+enable-features = ["textmetrics", "object-function"]
+
+[[model]]
+file = "nameplate.scad"
+# # Track render events with selected model parameters
+# umami-track-render = ["shape", "width", "depth", "height"]
+# # Track export events with additional parameters
+# umami-track-export = ["shape", "width", "depth", "height", "rounding"]
+export-file-stem = {js = "'nameplate-' + Text"}
+
+[model.param-metadata.Text_size]
+display-condition = { js = "Auto_text_size == false" }
