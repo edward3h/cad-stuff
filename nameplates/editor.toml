@@ -1,5 +1,6 @@
 [project]
-head-extra = ''
+# Adds the "Gang import" panel (see README.md)
+head-extra = '<script type="module" src="./gang-import.js"></script>'
 name = "Ordo Acerbus Nameplate Generator"
 
 [openscad]
