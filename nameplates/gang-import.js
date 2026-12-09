@@ -562,10 +562,20 @@ function init() {
             tr.removeAttribute("title");
         }
         setBusy(true);
-        const renderer = createRenderer(model);
+        let renderer = createRenderer(model);
         try {
             const result = await renderAll(selected, {
-                renderOne: (row) => renderer.renderOne(paramsFor(row)),
+                renderOne: async (row) => {
+                    try {
+                        return await renderer.renderOne(paramsFor(row));
+                    } catch (e) {
+                        // Some worker failures leave it unable to render anything else, so
+                        // start the next row with a fresh worker.
+                        renderer.close();
+                        renderer = createRenderer(model);
+                        throw e;
+                    }
+                },
                 onProgress: (done, total) => {
                     progress.textContent = `Rendered ${done} of ${total}`;
                 },
