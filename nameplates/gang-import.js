@@ -120,11 +120,14 @@ export function saveChoice(storage, fighterId, choice) {
     }
 }
 
-/** Build table rows from fighters. base "" means "same as the sidebar". */
-export function applyChoices(fighters, choices) {
+/**
+ * Build table rows from fighters. base "" means "same as the sidebar", which is also used for a
+ * remembered size that is not in `sizes` any more.
+ */
+export function applyChoices(fighters, choices, sizes) {
     return fighters.map((f) => {
         const choice = choices[f.id] || {};
-        return { ...f, text: choice.text ?? f.name, base: choice.base ?? "" };
+        return { ...f, text: choice.text ?? f.name, base: sizes.includes(choice.base) ? choice.base : "" };
     });
 }
 
@@ -249,9 +252,19 @@ export async function renderPlate(editor, params) {
     return new Uint8Array(await stl.arrayBuffer());
 }
 
-/** The values a parameter with a list of choices can take. */
+/** The values a parameter with a list of choices can take; empty if it has no such list. */
 export function parameterOptions(editor, name) {
-    return editor.getParameterSchema().properties[name].oneOf.map((option) => option.const);
+    return editor.getParameterSchema().properties[name]?.oneOf?.map((option) => option.const) ?? [];
+}
+
+/** The parameters for one row's plate: the sidebar's, with the row's text and base size. */
+export function plateParams(sidebar, row) {
+    const params = { ...sidebar, Text: row.text.trim() };
+    // The editor rejects unknown names, so only set a base size when there is one.
+    if (row.base) {
+        params.Base_size = row.base;
+    }
+    return params;
 }
 
 /** The file name (without extension) for a plate. */
@@ -353,7 +366,8 @@ function init(editor) {
     editor.addButton({ label: "Gang import", onClick: openPanel });
 
     function sameAsSidebar() {
-        return `Same as sidebar (${editor.getCustomization().Base_size})`;
+        const size = editor.getCustomization().Base_size;
+        return size === undefined ? "Same as sidebar" : `Same as sidebar (${size})`;
     }
 
     function setBusy(value) {
@@ -434,7 +448,7 @@ function init(editor) {
         showStatus("Importing…");
         try {
             gang = await fetchGang(id);
-            rows = applyChoices(gang.fighters, loadChoices(window.localStorage));
+            rows = applyChoices(gang.fighters, loadChoices(window.localStorage), parameterOptions(editor, "Base_size"));
             buildRows();
             tableWrap.classList.remove("d-none");
             showStatus(`${gang.name}: ${rows.length} fighters. Fighters who are out of action, and vehicles, are not ticked.`);
@@ -448,7 +462,7 @@ function init(editor) {
     async function doRender() {
         const base = editor.getCustomization();
         const selected = rows.filter((r) => r.include && r.text.trim() !== "");
-        const paramsFor = (row) => ({ ...base, Text: row.text.trim(), Base_size: row.base || base.Base_size });
+        const paramsFor = (row) => plateParams(base, row);
         for (const tr of tableBody.querySelectorAll("tr")) {
             tr.classList.remove("table-danger");
             tr.removeAttribute("title");

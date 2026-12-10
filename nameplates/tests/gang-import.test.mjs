@@ -18,6 +18,7 @@ import {
     renderPlate,
     plateFileName,
     parameterOptions,
+    plateParams,
     renderAll,
 } from "../gang-import.js";
 
@@ -113,11 +114,17 @@ test("loadChoices tolerates corrupt data", () => {
 
 test("applyChoices sets edited values and leaves others following the sidebar", () => {
     const fighters = parseGang(apiGang).fighters.slice(0, 2);
-    const rows = applyChoices(fighters, { f1: { base: "40mm", text: "KAL" } });
+    const rows = applyChoices(fighters, { f1: { base: "40mm", text: "KAL" } }, ["25mm", "40mm"]);
     assert.equal(rows[0].base, "40mm");
     assert.equal(rows[0].text, "KAL");
     assert.equal(rows[1].base, "");
     assert.equal(rows[1].text, "Outcast Hive Scum");
+});
+
+test("applyChoices ignores a remembered base size that is no longer a choice", () => {
+    const fighters = parseGang(apiGang).fighters.slice(0, 2);
+    const rows = applyChoices(fighters, { f1: { base: "50mm" }, f2: { base: "32mm" } }, ["25mm", "32mm"]);
+    assert.deepEqual(rows.map((r) => r.base), ["", "32mm"]);
 });
 
 // ── zip ─────────────────────────────────────────────────────────────
@@ -192,6 +199,22 @@ test("parameterOptions lists a parameter's choices from the schema", () => {
         }),
     };
     assert.deepEqual(parameterOptions(editor, "Base_size"), ["25mm", "32mm"]);
+});
+
+test("parameterOptions is empty for a missing parameter or one without choices", () => {
+    const editor = { getParameterSchema: () => ({ properties: { Base_size: { type: "string" } } }) };
+    assert.deepEqual(parameterOptions(editor, "Base_size"), []);
+    assert.deepEqual(parameterOptions(editor, "Nothing"), []);
+});
+
+test("plateParams uses the row's base size, else the sidebar's", () => {
+    const sidebar = { Text: "x", Base_size: "25mm", Font: "Anton" };
+    assert.deepEqual(plateParams(sidebar, { text: " Flare ", base: "32mm" }), { Text: "Flare", Base_size: "32mm", Font: "Anton" });
+    assert.deepEqual(plateParams(sidebar, { text: "Flare", base: "" }), { Text: "Flare", Base_size: "25mm", Font: "Anton" });
+});
+
+test("plateParams adds no base size when the model has no such parameter", () => {
+    assert.deepEqual(plateParams({ Text: "x" }, { text: "Flare", base: "" }), { Text: "Flare" });
 });
 
 // ── render loop ─────────────────────────────────────────────────────
