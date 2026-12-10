@@ -249,6 +249,11 @@ export async function renderPlate(editor, params) {
     return new Uint8Array(await stl.arrayBuffer());
 }
 
+/** The values a parameter with a list of choices can take. */
+export function parameterOptions(editor, name) {
+    return editor.getParameterSchema().properties[name].oneOf.map((option) => option.const);
+}
+
 /** The file name (without extension) for a plate. */
 export function plateFileName(editor, params) {
     return safeFileName(editor.exportFileStem(params) || `nameplate-${params.Text}`);
@@ -275,8 +280,6 @@ export async function renderAll(rows, { renderOne, onProgress = () => {} }) {
 
 // ── browser UI ──────────────────────────────────────────────────────
 
-const SIZE_FALLBACK = ["25mm", "28mm", "32mm", "40mm", "60mm vertical", "60x35 oval"];
-
 function el(tag, props = {}, ...children) {
     const node = document.createElement(tag);
     for (const [key, value] of Object.entries(props)) {
@@ -290,18 +293,6 @@ function el(tag, props = {}, ...children) {
     }
     node.append(...children);
     return node;
-}
-
-function baseSizeOptions() {
-    const options = [];
-    for (const option of document.querySelectorAll('select.customizer[attr-name="Base_size"] option')) {
-        try {
-            options.push(JSON.parse(option.value));
-        } catch (e) {
-            // skip unreadable option
-        }
-    }
-    return options.length > 0 ? options : SIZE_FALLBACK;
 }
 
 function download(bytes, filename, mimeType) {
@@ -398,7 +389,7 @@ function init(editor) {
     function buildSelect(row) {
         const select = el("select", { class: "form-select form-select-sm", ariaLabel: `Base size for ${row.name}` });
         select.append(el("option", { value: "", className: "same-as-sidebar" }, sameAsSidebar()));
-        for (const size of baseSizeOptions()) {
+        for (const size of parameterOptions(editor, "Base_size")) {
             select.append(el("option", { value: size }, size));
         }
         select.value = row.base;

@@ -17,6 +17,7 @@ import {
     whenEditorReady,
     renderPlate,
     plateFileName,
+    parameterOptions,
     renderAll,
 } from "../gang-import.js";
 
@@ -182,6 +183,15 @@ test("plateFileName uses the editor's rule, made safe", () => {
 
 test("plateFileName falls back to the plate text when there is no rule", () => {
     assert.equal(plateFileName({ exportFileStem: () => "" }, { Text: "Flare" }), "nameplate-Flare");
+});
+
+test("parameterOptions lists a parameter's choices from the schema", () => {
+    const editor = {
+        getParameterSchema: () => ({
+            properties: { Base_size: { oneOf: [{ const: "25mm", title: "25mm" }, { const: "32mm", title: "32mm" }] } },
+        }),
+    };
+    assert.deepEqual(parameterOptions(editor, "Base_size"), ["25mm", "32mm"]);
 });
 
 // ── render loop ─────────────────────────────────────────────────────

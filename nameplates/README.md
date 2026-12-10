@@ -36,10 +36,8 @@ import uses one.
 output under a hashed directory name (browsers pick up a new version straight away) and loads it
 on the page. It uses the editor's experimental
 [scripting API](https://github.com/yawkat/web-openscad-editor/pull/41) (`window.webOpenscadEditor`)
-to add its button and dialog, read the sidebar values and render each plate. Plates are rendered by
+to add its button and dialog, read the sidebar values and base sizes, and render each plate. Plates are rendered by
 the same worker as the preview, so the preview waits until a batch has finished.
-
-The API does not list a parameter's options, so the base sizes are read from the sidebar's drop-down.
 
 `build-site.sh` stops if the editor it builds with leaves the script out.
 
