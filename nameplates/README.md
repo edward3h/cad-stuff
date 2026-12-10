@@ -35,7 +35,7 @@ import uses one.
 `gang-import.js` is listed under `scripts` in `editor.toml`, so the generator copies it into the
 output under a hashed directory name (browsers pick up a new version straight away) and loads it
 on the page. It uses the editor's experimental
-[scripting API](https://github.com/yawkat/web-openscad-editor/pull/41) (`window.webOpenscadEditor`)
+[scripting API](https://github.com/yawkat/web-openscad-editor#scripting-api) (`window.webOpenscadEditor`)
 to add its button and dialog, read the sidebar values and base sizes, and render each plate. Plates are rendered by
 the same worker as the preview, so the preview waits until a batch has finished.
 
