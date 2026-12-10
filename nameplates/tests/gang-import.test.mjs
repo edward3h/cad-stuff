@@ -10,12 +10,13 @@ import {
     parseGang,
     safeFileName,
     uniqueNames,
-    exportStem,
     loadChoices,
     saveChoice,
     applyChoices,
     buildZip,
-    readSidebarParams,
+    whenEditorReady,
+    renderPlate,
+    plateFileName,
     renderAll,
 } from "../gang-import.js";
 
@@ -84,17 +85,6 @@ test("uniqueNames numbers duplicates without case sensitivity", () => {
     assert.deepEqual(uniqueNames(["a", "a", "b", "A"]), ["a", "a (2)", "b", "A (3)"]);
 });
 
-test("exportStem evaluates the js expression with parameters in scope", () => {
-    const rule = { js: "'nameplate-' + Text", fixed: null };
-    assert.equal(exportStem(rule, { Text: "Flare" }, "x"), "nameplate-Flare");
-});
-
-test("exportStem falls back to the fixed value, then to the fallback", () => {
-    assert.equal(exportStem({ fixed: "plate" }, {}, "x"), "plate");
-    assert.equal(exportStem({ js: "nope(", fixed: null }, {}, "fallback"), "fallback");
-    assert.equal(exportStem(null, {}, "fallback"), "fallback");
-});
-
 // ── remembered choices ──────────────────────────────────────────────
 
 function memoryStorage(initial = {}) {
@@ -154,26 +144,44 @@ test("buildZip produces a zip that Python can read back", () => {
     assert.deepEqual(result.files["nameplate-Flare.stl"], [...enc.encode("solid flare")]);
 });
 
-// ── sidebar settings ────────────────────────────────────────────────
+// ── scripting API ───────────────────────────────────────────────────
 
-function hashFor(changed) {
-    return "#" + encodeURIComponent(Buffer.from(JSON.stringify(changed), "utf8").toString("base64"));
-}
-
-test("readSidebarParams overlays the hash on the defaults", () => {
-    const defaults = { Text: "Your name", Base_size: "25mm", Font: "Underdog" };
-    assert.deepEqual(readSidebarParams(defaults, hashFor({ Font: "Anton", Base_size: "32mm" })), {
-        Text: "Your name",
-        Base_size: "32mm",
-        Font: "Anton",
-    });
+test("whenEditorReady returns an API that is already there", async () => {
+    const api = {};
+    const win = new EventTarget();
+    win.webOpenscadEditor = api;
+    assert.equal(await whenEditorReady(win), api);
 });
 
-test("readSidebarParams ignores bad hashes and unknown names", () => {
-    const defaults = { Text: "x" };
-    assert.deepEqual(readSidebarParams(defaults, ""), defaults);
-    assert.deepEqual(readSidebarParams(defaults, "#@@@"), defaults);
-    assert.deepEqual(readSidebarParams(defaults, hashFor({ Other: 1 })), defaults);
+test("whenEditorReady waits for the ready event", async () => {
+    const api = {};
+    const win = new EventTarget();
+    const waiting = whenEditorReady(win);
+    const event = new Event("web-openscad-editor:ready");
+    event.detail = api;
+    win.dispatchEvent(event);
+    assert.equal(await waiting, api);
+});
+
+test("renderPlate asks the editor to render and returns the STL bytes", async () => {
+    const asked = [];
+    const editor = {
+        render: async (params) => {
+            asked.push(params);
+            return { stl: new Blob([new Uint8Array([1, 2, 3])]) };
+        },
+    };
+    assert.deepEqual(await renderPlate(editor, { Text: "Flare" }), new Uint8Array([1, 2, 3]));
+    assert.deepEqual(asked, [{ Text: "Flare" }]);
+});
+
+test("plateFileName uses the editor's rule, made safe", () => {
+    const editor = { exportFileStem: (params) => `nameplate-${params.Text}` };
+    assert.equal(plateFileName(editor, { Text: "Violet/Violent" }), "nameplate-Violet_Violent");
+});
+
+test("plateFileName falls back to the plate text when there is no rule", () => {
+    assert.equal(plateFileName({ exportFileStem: () => "" }, { Text: "Flare" }), "nameplate-Flare");
 });
 
 // ── render loop ─────────────────────────────────────────────────────
