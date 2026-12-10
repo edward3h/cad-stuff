@@ -32,15 +32,16 @@ import uses one.
 
 ### How it works
 
-`gang-import.js` is loaded by the page through `head-extra` in `editor.toml`, and `build-site.sh`
-copies it into the output. It uses the editor's experimental
+`gang-import.js` is listed under `scripts` in `editor.toml`, so the generator copies it into the
+output under a hashed directory name (browsers pick up a new version straight away) and loads it
+on the page. It uses the editor's experimental
 [scripting API](https://github.com/yawkat/web-openscad-editor/pull/41) (`window.webOpenscadEditor`)
 to add its button and dialog, read the sidebar values and render each plate. Plates are rendered by
 the same worker as the preview, so the preview waits until a batch has finished.
 
 The API does not list a parameter's options, so the base sizes are read from the sidebar's drop-down.
 
-`build-site.sh` stops if the editor it builds with has no scripting API.
+`build-site.sh` stops if the editor it builds with leaves the script out.
 
 ### Tests
 
