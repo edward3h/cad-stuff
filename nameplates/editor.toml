@@ -2,6 +2,7 @@
 # Adds the "Gang import" panel (see README.md)
 scripts = ["gang-import.js"]
 name = "Ordo Acerbus Nameplate Generator"
+uri = "https://github.com/edward3h/cad-stuff/tree/main/nameplates"
 
 [openscad]
 # font-source = "system"
