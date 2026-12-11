@@ -62,8 +62,12 @@ uv sync --frozen
 rm -rf "$out"
 uv run python src/generate.py --config "$here/editor.toml" --output "$out"
 
-# The gang import panel is a separate script that the page loads (see editor.toml).
-cp "$here/gang-import.js" "$out/gang-import.js"
+# An editor without the "scripts" option (and the scripting API) builds the site without the
+# gang import panel, so stop rather than publish that.
+if ! compgen -G "$out/scripts.*/gang-import.js" >/dev/null; then
+  echo "This web-openscad-editor did not include gang-import.js (see README.md)." >&2
+  exit 1
+fi
 
 echo
 echo "Built $out"

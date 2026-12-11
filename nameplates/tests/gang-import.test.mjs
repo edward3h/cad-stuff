@@ -10,12 +10,15 @@ import {
     parseGang,
     safeFileName,
     uniqueNames,
-    exportStem,
     loadChoices,
     saveChoice,
     applyChoices,
     buildZip,
-    readSidebarParams,
+    whenEditorReady,
+    renderPlate,
+    plateFileName,
+    parameterOptions,
+    plateParams,
     renderAll,
 } from "../gang-import.js";
 
@@ -84,17 +87,6 @@ test("uniqueNames numbers duplicates without case sensitivity", () => {
     assert.deepEqual(uniqueNames(["a", "a", "b", "A"]), ["a", "a (2)", "b", "A (3)"]);
 });
 
-test("exportStem evaluates the js expression with parameters in scope", () => {
-    const rule = { js: "'nameplate-' + Text", fixed: null };
-    assert.equal(exportStem(rule, { Text: "Flare" }, "x"), "nameplate-Flare");
-});
-
-test("exportStem falls back to the fixed value, then to the fallback", () => {
-    assert.equal(exportStem({ fixed: "plate" }, {}, "x"), "plate");
-    assert.equal(exportStem({ js: "nope(", fixed: null }, {}, "fallback"), "fallback");
-    assert.equal(exportStem(null, {}, "fallback"), "fallback");
-});
-
 // ── remembered choices ──────────────────────────────────────────────
 
 function memoryStorage(initial = {}) {
@@ -122,11 +114,17 @@ test("loadChoices tolerates corrupt data", () => {
 
 test("applyChoices sets edited values and leaves others following the sidebar", () => {
     const fighters = parseGang(apiGang).fighters.slice(0, 2);
-    const rows = applyChoices(fighters, { f1: { base: "40mm", text: "KAL" } });
+    const rows = applyChoices(fighters, { f1: { base: "40mm", text: "KAL" } }, ["25mm", "40mm"]);
     assert.equal(rows[0].base, "40mm");
     assert.equal(rows[0].text, "KAL");
     assert.equal(rows[1].base, "");
     assert.equal(rows[1].text, "Outcast Hive Scum");
+});
+
+test("applyChoices ignores a remembered base size that is no longer a choice", () => {
+    const fighters = parseGang(apiGang).fighters.slice(0, 2);
+    const rows = applyChoices(fighters, { f1: { base: "50mm" }, f2: { base: "32mm" } }, ["25mm", "32mm"]);
+    assert.deepEqual(rows.map((r) => r.base), ["", "32mm"]);
 });
 
 // ── zip ─────────────────────────────────────────────────────────────
@@ -154,26 +152,69 @@ test("buildZip produces a zip that Python can read back", () => {
     assert.deepEqual(result.files["nameplate-Flare.stl"], [...enc.encode("solid flare")]);
 });
 
-// ── sidebar settings ────────────────────────────────────────────────
+// ── scripting API ───────────────────────────────────────────────────
 
-function hashFor(changed) {
-    return "#" + encodeURIComponent(Buffer.from(JSON.stringify(changed), "utf8").toString("base64"));
-}
-
-test("readSidebarParams overlays the hash on the defaults", () => {
-    const defaults = { Text: "Your name", Base_size: "25mm", Font: "Underdog" };
-    assert.deepEqual(readSidebarParams(defaults, hashFor({ Font: "Anton", Base_size: "32mm" })), {
-        Text: "Your name",
-        Base_size: "32mm",
-        Font: "Anton",
-    });
+test("whenEditorReady returns an API that is already there", async () => {
+    const api = {};
+    const win = new EventTarget();
+    win.webOpenscadEditor = api;
+    assert.equal(await whenEditorReady(win), api);
 });
 
-test("readSidebarParams ignores bad hashes and unknown names", () => {
-    const defaults = { Text: "x" };
-    assert.deepEqual(readSidebarParams(defaults, ""), defaults);
-    assert.deepEqual(readSidebarParams(defaults, "#@@@"), defaults);
-    assert.deepEqual(readSidebarParams(defaults, hashFor({ Other: 1 })), defaults);
+test("whenEditorReady waits for the ready event", async () => {
+    const api = {};
+    const win = new EventTarget();
+    const waiting = whenEditorReady(win);
+    const event = new Event("web-openscad-editor:ready");
+    event.detail = api;
+    win.dispatchEvent(event);
+    assert.equal(await waiting, api);
+});
+
+test("renderPlate asks the editor to render and returns the STL bytes", async () => {
+    const asked = [];
+    const editor = {
+        render: async (params) => {
+            asked.push(params);
+            return { stl: new Blob([new Uint8Array([1, 2, 3])]) };
+        },
+    };
+    assert.deepEqual(await renderPlate(editor, { Text: "Flare" }), new Uint8Array([1, 2, 3]));
+    assert.deepEqual(asked, [{ Text: "Flare" }]);
+});
+
+test("plateFileName uses the editor's rule, made safe", () => {
+    const editor = { exportFileStem: (params) => `nameplate-${params.Text}` };
+    assert.equal(plateFileName(editor, { Text: "Violet/Violent" }), "nameplate-Violet_Violent");
+});
+
+test("plateFileName falls back to the plate text when there is no rule", () => {
+    assert.equal(plateFileName({ exportFileStem: () => "" }, { Text: "Flare" }), "nameplate-Flare");
+});
+
+test("parameterOptions lists a parameter's choices from the schema", () => {
+    const editor = {
+        getParameterSchema: () => ({
+            properties: { Base_size: { oneOf: [{ const: "25mm", title: "25mm" }, { const: "32mm", title: "32mm" }] } },
+        }),
+    };
+    assert.deepEqual(parameterOptions(editor, "Base_size"), ["25mm", "32mm"]);
+});
+
+test("parameterOptions is empty for a missing parameter or one without choices", () => {
+    const editor = { getParameterSchema: () => ({ properties: { Base_size: { type: "string" } } }) };
+    assert.deepEqual(parameterOptions(editor, "Base_size"), []);
+    assert.deepEqual(parameterOptions(editor, "Nothing"), []);
+});
+
+test("plateParams uses the row's base size, else the sidebar's", () => {
+    const sidebar = { Text: "x", Base_size: "25mm", Font: "Anton" };
+    assert.deepEqual(plateParams(sidebar, { text: " Flare ", base: "32mm" }), { Text: "Flare", Base_size: "32mm", Font: "Anton" });
+    assert.deepEqual(plateParams(sidebar, { text: "Flare", base: "" }), { Text: "Flare", Base_size: "25mm", Font: "Anton" });
+});
+
+test("plateParams adds no base size when the model has no such parameter", () => {
+    assert.deepEqual(plateParams({ Text: "x" }, { text: "Flare", base: "" }), { Text: "Flare" });
 });
 
 // ── render loop ─────────────────────────────────────────────────────

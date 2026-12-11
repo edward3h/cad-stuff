@@ -32,14 +32,14 @@ import uses one.
 
 ### How it works
 
-`gang-import.js` is loaded by the page through `head-extra` in `editor.toml`, and `build-site.sh`
-copies it into the output. It uses the page's `window.__WOSE_MODEL__` settings, reads the sidebar
-values from the page address, and starts its own copy of the editor's worker to render each plate.
-It therefore depends on the worker's message format, but each build contains its own worker, so
-only a rebuild can break it.
+`gang-import.js` is listed under `scripts` in `editor.toml`, so the generator copies it into the
+output under a hashed directory name (browsers pick up a new version straight away) and loads it
+on the page. It uses the editor's experimental
+[scripting API](https://github.com/yawkat/web-openscad-editor#scripting-api) (`window.webOpenscadEditor`)
+to add its button and dialog, read the sidebar values and base sizes, and render each plate. Plates are rendered by
+the same worker as the preview, so the preview waits until a batch has finished.
 
-A generic batch feature has been proposed for web-openscad-editor
-([#40](https://github.com/yawkat/web-openscad-editor/issues/40)); this script may be replaced by it.
+`build-site.sh` stops if the editor it builds with leaves the script out.
 
 ### Tests
 
@@ -48,4 +48,4 @@ node --test tests/gang-import.test.mjs
 ```
 
 The tests need Node and Python 3. They cover the parts that do not need a browser: reading the
-gang data, file names, remembered choices, the zip writer, sidebar settings and the render loop.
+gang data, file names, remembered choices, the zip writer, calls to the scripting API and the render loop.

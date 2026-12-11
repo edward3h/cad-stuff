@@ -2,8 +2,8 @@
  * Gang import for the nameplate generator.
  *
  * Adds a "Gang import" panel to the web-openscad-editor page. It fetches a gang from the Munda
- * Manager API, lists its fighters, renders a nameplate for each ticked fighter with its own copy
- * of the editor's worker, and downloads the STL files as a zip.
+ * Manager API, lists its fighters, renders a nameplate for each ticked fighter through the
+ * editor's scripting API (window.webOpenscadEditor), and downloads the STL files as a zip.
  *
  * The functions up to "browser UI" are pure and are tested under Node (tests/). Everything below
  * runs only in a browser. See docs/superpowers/specs/2026-12-09-gang-import-design.md.
@@ -86,31 +86,6 @@ export function uniqueNames(names) {
     });
 }
 
-/**
- * Evaluate the model's export-file-stem rule ({js, fixed}) for the given parameters.
- * Falls back to `fallback` when there is no usable rule.
- */
-export function exportStem(rule, params, fallback) {
-    if (!rule) {
-        return fallback;
-    }
-    if (rule.js != null) {
-        try {
-            const names = Object.keys(params).filter((n) => /^[A-Za-z_$][\w$]*$/.test(n));
-            const value = new Function(...names, "return " + rule.js)(...names.map((n) => params[n]));
-            if (value != null && String(value) !== "") {
-                return String(value);
-            }
-        } catch (e) {
-            // fall through to the fixed value
-        }
-    }
-    if (rule.fixed != null && String(rule.fixed) !== "") {
-        return String(rule.fixed);
-    }
-    return fallback;
-}
-
 // ── remembered choices ──────────────────────────────────────────────
 
 /** Load {fighterId: {text?, base?}} from storage. */
@@ -145,11 +120,14 @@ export function saveChoice(storage, fighterId, choice) {
     }
 }
 
-/** Build table rows from fighters. base "" means "same as the sidebar". */
-export function applyChoices(fighters, choices) {
+/**
+ * Build table rows from fighters. base "" means "same as the sidebar", which is also used for a
+ * remembered size that is not in `sizes` any more.
+ */
+export function applyChoices(fighters, choices, sizes) {
     return fighters.map((f) => {
         const choice = choices[f.id] || {};
-        return { ...f, text: choice.text ?? f.name, base: choice.base ?? "" };
+        return { ...f, text: choice.text ?? f.name, base: sizes.includes(choice.base) ? choice.base : "" };
     });
 }
 
@@ -256,32 +234,42 @@ export function buildZip(files) {
     return out;
 }
 
-// ── sidebar settings and rendering ──────────────────────────────────
+// ── scripting API and rendering ─────────────────────────────────────
 
-/**
- * The editor keeps the changed parameters in the page hash (URL-encoded base64 of a JSON
- * object). Overlay them on the defaults to get the sidebar's current settings.
- */
-export function readSidebarParams(defaults, hash) {
-    const params = JSON.parse(JSON.stringify(defaults));
-    if (!hash || hash.length <= 1) {
-        return params;
+/** Resolve to the editor's scripting API, which the page publishes after it has loaded. */
+export function whenEditorReady(win) {
+    if (win.webOpenscadEditor) {
+        return Promise.resolve(win.webOpenscadEditor);
     }
-    try {
-        const binary = atob(decodeURIComponent(hash.slice(1)));
-        const json = new TextDecoder().decode(Uint8Array.from(binary, (c) => c.charCodeAt(0)));
-        const changed = JSON.parse(json);
-        if (changed && typeof changed === "object" && !Array.isArray(changed)) {
-            for (const [name, value] of Object.entries(changed)) {
-                if (name in params) {
-                    params[name] = value;
-                }
-            }
-        }
-    } catch (e) {
-        // ignore a hash we cannot read
+    return new Promise((resolve) => {
+        win.addEventListener("web-openscad-editor:ready", (event) => resolve(event.detail), { once: true });
+    });
+}
+
+/** Render one plate and return the STL bytes. */
+export async function renderPlate(editor, params) {
+    const { stl } = await editor.render(params);
+    return new Uint8Array(await stl.arrayBuffer());
+}
+
+/** The values a parameter with a list of choices can take; empty if it has no such list. */
+export function parameterOptions(editor, name) {
+    return editor.getParameterSchema().properties[name]?.oneOf?.map((option) => option.const) ?? [];
+}
+
+/** The parameters for one row's plate: the sidebar's, with the row's text and base size. */
+export function plateParams(sidebar, row) {
+    const params = { ...sidebar, Text: row.text.trim() };
+    // The editor rejects unknown names, so only set a base size when there is one.
+    if (row.base) {
+        params.Base_size = row.base;
     }
     return params;
+}
+
+/** The file name (without extension) for a plate. */
+export function plateFileName(editor, params) {
+    return safeFileName(editor.exportFileStem(params) || `nameplate-${params.Text}`);
 }
 
 /**
@@ -305,52 +293,6 @@ export async function renderAll(rows, { renderOne, onProgress = () => {} }) {
 
 // ── browser UI ──────────────────────────────────────────────────────
 
-const SIZE_FALLBACK = ["25mm", "28mm", "32mm", "40mm", "60mm vertical", "60x35 oval"];
-
-/** One copy of the editor's worker, used for rendering one plate at a time. */
-function createRenderer(model) {
-    const worker = new Worker(new URL(model.workerUrl, document.baseURI), { type: "module" });
-    let pending = null;
-    const settle = (fn, value) => {
-        const p = pending;
-        pending = null;
-        if (p) {
-            p[fn](value);
-        }
-    };
-    worker.addEventListener("message", (event) => {
-        const m = event.data;
-        if (!m || typeof m !== "object") {
-            return;
-        }
-        if (m.type === "ok") {
-            settle("resolve", new Uint8Array(m.stl));
-        } else if (m.type === "error") {
-            settle("reject", new Error(m.error ? String(m.error) : "Render failed"));
-        }
-    });
-    worker.addEventListener("error", (event) => {
-        settle("reject", new Error(event.message || "The worker crashed"));
-    });
-    return {
-        renderOne(params) {
-            return new Promise((resolve, reject) => {
-                pending = { resolve, reject };
-                worker.postMessage({
-                    type: "render",
-                    input: model.scadInputPath,
-                    previewStyle: model.previewStyle || "shaded",
-                    normalParams: params,
-                    additionalParams: {},
-                });
-            });
-        },
-        close() {
-            worker.terminate();
-        },
-    };
-}
-
 function el(tag, props = {}, ...children) {
     const node = document.createElement(tag);
     for (const [key, value] of Object.entries(props)) {
@@ -366,18 +308,6 @@ function el(tag, props = {}, ...children) {
     return node;
 }
 
-function baseSizeOptions() {
-    const options = [];
-    for (const option of document.querySelectorAll('select.customizer[attr-name="Base_size"] option')) {
-        try {
-            options.push(JSON.parse(option.value));
-        } catch (e) {
-            // skip unreadable option
-        }
-    }
-    return options.length > 0 ? options : SIZE_FALLBACK;
-}
-
 function download(bytes, filename, mimeType) {
     const link = el("a", { href: URL.createObjectURL(new Blob([bytes], { type: mimeType })), download: filename });
     document.body.append(link);
@@ -385,14 +315,7 @@ function download(bytes, filename, mimeType) {
     link.remove();
 }
 
-function init() {
-    const model = window.__WOSE_MODEL__;
-    const profilesButton = document.querySelector('[data-bs-target="#profiles-modal"]');
-    if (!model || !profilesButton) {
-        console.warn("Gang import: the editor page was not found, so the panel is not available.");
-        return;
-    }
-
+function init(editor) {
     let gang = null;
     let rows = [];
     let busy = false;
@@ -420,41 +343,31 @@ function init() {
     const progress = el("span", { class: "me-auto small", role: "status" });
     const renderButton = el("button", { class: "btn btn-success", type: "button", disabled: true }, "Render selected");
 
-    const modal = el(
+    const content = el(
         "div",
-        { class: "modal fade", id: "gang-import-modal", tabIndex: -1, ariaHidden: "true" },
-        el(
-            "div",
-            { class: "modal-dialog modal-xl modal-dialog-scrollable" },
-            el(
-                "div",
-                { class: "modal-content" },
-                el(
-                    "div",
-                    { class: "modal-header" },
-                    el("h5", { class: "modal-title" }, "Import a gang from Munda Manager"),
-                    el("button", { type: "button", class: "btn-close", "data-bs-dismiss": "modal", "aria-label": "Close" }),
-                ),
-                el(
-                    "div",
-                    { class: "modal-body" },
-                    el("p", { class: "small text-muted" }, "Paste the link to a gang. Font, arc and other settings come from the sidebar; the plate text and base size can be changed per fighter here. Your changes are remembered in this browser."),
-                    el("div", { class: "input-group mb-2" }, urlInput, importButton),
-                    status,
-                    tableWrap,
-                ),
-                el("div", { class: "modal-footer" }, progress, renderButton),
-            ),
-        ),
-    );
-    document.body.append(modal);
-    profilesButton.after(
-        " ",
-        el("button", { type: "button", class: "btn btn-secondary", "data-bs-toggle": "modal", "data-bs-target": "#gang-import-modal" }, "Gang import"),
+        {},
+        el("p", { class: "small text-muted" }, "Paste the link to a gang. Font, arc and other settings come from the sidebar; the plate text and base size can be changed per fighter here. Your changes are remembered in this browser."),
+        el("div", { class: "input-group mb-2" }, urlInput, importButton),
+        status,
+        tableWrap,
     );
 
-    function sidebar() {
-        return readSidebarParams(model.defaultCustomization, window.location.hash);
+    // The editor removes its dialog on close, so each opening moves the same nodes into a new one.
+    // That keeps the table, and the progress of a render that is still running.
+    function openPanel() {
+        // Keep the "same as sidebar" labels in step with the sidebar.
+        for (const option of tableBody.querySelectorAll("option.same-as-sidebar")) {
+            option.textContent = sameAsSidebar();
+        }
+        const dialog = editor.openDialog({ title: "Import a gang from Munda Manager", content });
+        dialog.footer.prepend(progress, renderButton);
+    }
+
+    editor.addButton({ label: "Gang import", onClick: openPanel });
+
+    function sameAsSidebar() {
+        const size = editor.getCustomization().Base_size;
+        return size === undefined ? "Same as sidebar" : `Same as sidebar (${size})`;
     }
 
     function setBusy(value) {
@@ -489,8 +402,8 @@ function init() {
 
     function buildSelect(row) {
         const select = el("select", { class: "form-select form-select-sm", ariaLabel: `Base size for ${row.name}` });
-        select.append(el("option", { value: "", className: "same-as-sidebar" }, `Same as sidebar (${sidebar().Base_size})`));
-        for (const size of baseSizeOptions()) {
+        select.append(el("option", { value: "", className: "same-as-sidebar" }, sameAsSidebar()));
+        for (const size of parameterOptions(editor, "Base_size")) {
             select.append(el("option", { value: size }, size));
         }
         select.value = row.base;
@@ -525,13 +438,6 @@ function init() {
         status.textContent = message;
     }
 
-    modal.addEventListener("show.bs.modal", () => {
-        // Keep the "same as sidebar" labels in step with the sidebar.
-        for (const option of tableBody.querySelectorAll("option.same-as-sidebar")) {
-            option.textContent = `Same as sidebar (${sidebar().Base_size})`;
-        }
-    });
-
     async function doImport() {
         const id = parseGangId(urlInput.value);
         if (!id) {
@@ -542,7 +448,7 @@ function init() {
         showStatus("Importing…");
         try {
             gang = await fetchGang(id);
-            rows = applyChoices(gang.fighters, loadChoices(window.localStorage));
+            rows = applyChoices(gang.fighters, loadChoices(window.localStorage), parameterOptions(editor, "Base_size"));
             buildRows();
             tableWrap.classList.remove("d-none");
             showStatus(`${gang.name}: ${rows.length} fighters. Fighters who are out of action, and vehicles, are not ticked.`);
@@ -554,28 +460,17 @@ function init() {
     }
 
     async function doRender() {
-        const base = sidebar();
+        const base = editor.getCustomization();
         const selected = rows.filter((r) => r.include && r.text.trim() !== "");
-        const paramsFor = (row) => ({ ...base, Text: row.text.trim(), Base_size: row.base || base.Base_size });
+        const paramsFor = (row) => plateParams(base, row);
         for (const tr of tableBody.querySelectorAll("tr")) {
             tr.classList.remove("table-danger");
             tr.removeAttribute("title");
         }
         setBusy(true);
-        let renderer = createRenderer(model);
         try {
             const result = await renderAll(selected, {
-                renderOne: async (row) => {
-                    try {
-                        return await renderer.renderOne(paramsFor(row));
-                    } catch (e) {
-                        // Some worker failures leave it unable to render anything else, so
-                        // start the next row with a fresh worker.
-                        renderer.close();
-                        renderer = createRenderer(model);
-                        throw e;
-                    }
-                },
+                renderOne: (row) => renderPlate(editor, paramsFor(row)),
                 onProgress: (done, total) => {
                     progress.textContent = `Rendered ${done} of ${total}`;
                 },
@@ -586,9 +481,7 @@ function init() {
                 tr?.setAttribute("title", failure.error);
             }
             if (result.files.length > 0) {
-                const names = uniqueNames(
-                    result.files.map((f) => safeFileName(exportStem(model.exportFileStem, paramsFor(f.row), `nameplate-${f.row.text}`))),
-                );
+                const names = uniqueNames(result.files.map((f) => plateFileName(editor, paramsFor(f.row))));
                 const zip = buildZip(result.files.map((f, i) => ({ name: `${names[i]}.stl`, data: f.data })));
                 download(zip, `${safeFileName(gang.name)}.zip`, "application/zip");
             }
@@ -600,7 +493,6 @@ function init() {
         } catch (e) {
             progress.textContent = `Something went wrong: ${e.message}`;
         } finally {
-            renderer.close();
             setBusy(false);
         }
     }
@@ -615,5 +507,5 @@ function init() {
 }
 
 if (typeof document !== "undefined" && typeof window !== "undefined") {
-    init();
+    whenEditorReady(window).then(init);
 }
