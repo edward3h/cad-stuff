@@ -12,6 +12,9 @@ use <fonts/Anton-Regular.ttf>
 
 Text = "Your name";
 
+// Show the name in capitals.
+Uppercase = false;
+
 Base_size = "25mm"; // [25mm, 28mm, 32mm, 40mm, 60mm vertical, 60x35 oval]
 
 Font = "Underdog"; // [Anton, Caliban Angelus, Comic Neue, ConcertOne, Deathwatch Font, Deathwatch Font v2, First Legion, Underdog, UnifrakturMaguntia]
@@ -45,6 +48,52 @@ $vpr = firstview ? [75, 0, 70] : $vpr;
 
 // customizer label syntax doesn't work with font style syntax
 final_font = Font == "Comic Neue" ? "Comic Neue:style=Bold" : Font;
+
+// These fonts have no accented letters, so names lose their accents.
+plain_fonts = ["Caliban Angelus", "Deathwatch Font", "Deathwatch Font v2", "First Legion"];
+
+// Caliban Angelus draws symbols on these characters, so they are kept as typed.
+symbol_chars = Font == "Caliban Angelus" ? "ÀÁÂÃÄÅÈÉÊË" : "";
+
+accents = [
+  ["A", "ÀÁÂÃÄÅĀĂĄ"], ["a", "àáâãäåāăą"],
+  ["C", "ÇĆČ"], ["c", "çćč"],
+  ["D", "Ď"], ["d", "ď"],
+  ["E", "ÈÉÊËĒĖĘĚ"], ["e", "èéêëēėęě"],
+  ["G", "Ğ"], ["g", "ğ"],
+  ["I", "ÌÍÎÏĪĮİ"], ["i", "ìíîïīįı"],
+  ["L", "ĹĽŁ"], ["l", "ĺľł"],
+  ["N", "ÑŃŇ"], ["n", "ñńň"],
+  ["O", "ÒÓÔÕÖØŌŐ"], ["o", "òóôõöøōő"],
+  ["R", "ŔŘ"], ["r", "ŕř"],
+  ["S", "ŚŞŠ"], ["s", "śşš"],
+  ["T", "ŢŤ"], ["t", "ţť"],
+  ["U", "ÙÚÛÜŪŮŰŲ"], ["u", "ùúûüūůűų"],
+  ["Y", "ÝŸ"], ["y", "ýÿ"],
+  ["Z", "ŹŻŽ"], ["z", "źżž"],
+];
+
+function contains(s, c) = len([for (x = s) if (x == c) x]) > 0;
+
+function plain_char(c) =
+  let(matches = [for (a = accents) if (contains(a[1], c)) a[0]])
+  contains(symbol_chars, c) || len(matches) == 0 ? c : matches[0];
+
+plain_text = len([for (f = plain_fonts) if (f == Font) f]) > 0
+  ? str_join([for (c = Text) plain_char(c)])
+  : Text;
+
+// Capitals for a-z and the accented letters of western European languages.
+// Anything else, including ß, stays as typed.
+function upper_char(c) =
+  let(n = ord(c))
+  (n >= 97 && n <= 122) || (n >= 224 && n <= 254 && n != 247) ? chr(n - 32)
+  : n == 255 ? chr(376)
+  : c;
+
+label = Uppercase
+  ? str_join([for (c = plain_text) contains(symbol_chars, c) ? c : upper_char(c)])
+  : plain_text;
 
 plate_thickness = 1.4;
 
@@ -83,7 +132,7 @@ surface = [
   sqrt(base_slope_bottom * base_slope_bottom + base.height * base.height),
 ];
 echo("surface", surface);
-tm1 = textmetrics(font=final_font, size=1, text=Text);
+tm1 = textmetrics(font=final_font, size=1, text=label);
 echo("tm1", tm1);
 ratios = [
   (surface.x - margin.x * 2) / tm1.size.x,
@@ -125,7 +174,7 @@ color("lightgrey") union() {
       }
     }
     text_on_cylinder(
-      Text, size=final_size, font=final_font, extrusion_height=text_extrusion, eastwest=eastwest, updown=updown,
+      label, size=final_size, font=final_font, extrusion_height=text_extrusion, eastwest=eastwest, updown=updown,
       [0, 0, 0], h=base.height, r1=(base.dbottom + plate_thickness) / 2, r2=(base.dtop + plate_thickness) / 2
     );
   }
