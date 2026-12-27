@@ -19,8 +19,8 @@ Base_size = "25mm"; // [25mm, 28mm, 32mm, 40mm, 60mm vertical, 60x35 oval]
 
 Font = "Underdog"; // [Anton, Caliban Angelus, Comic Neue, ConcertOne, Deathwatch Font, Deathwatch Font v2, First Legion, Underdog, UnifrakturMaguntia]
 
-// Arc around base. When more than 90°, notches are added to show the 90° arc.
-Arc = 90; // [45:45°, 90:90°,120:120°,150:150°,180:180°]
+// Arc around base. When more than 90°, notches are added to show the 90° arc. Auto picks the smallest arc that fits the text at full height.
+Arc = 90; // [0:Auto, 45:45°, 90:90°,120:120°,150:150°,180:180°]
 
 // Resizes text to best fit.
 Auto_text_size = true;
@@ -125,22 +125,32 @@ margin = Auto_text_size ? [0.5, 0.5] : [0, 0];
 // compute auto text size and position
 // approximate using a flat surface
 mm_per_degree = base_dhalf * internal_pi / 360;
-surface = [
-  // width uses the diameter halfway between top and bottom
-  Arc * mm_per_degree,
-  // height use pythagoras for the slope side
-  sqrt(base_slope_bottom * base_slope_bottom + base.height * base.height),
-];
-echo("surface", surface);
+// height use pythagoras for the slope side
+surface_height = sqrt(base_slope_bottom * base_slope_bottom + base.height * base.height);
 tm1 = textmetrics(font=final_font, size=1, text=label);
 echo("tm1", tm1);
-ratios = [
-  (surface.x - margin.x * 2) / tm1.size.x,
-  (surface.y - margin.y * 2) / tm1.ascent,
+height_ratios = [
+  (surface_height - margin.y * 2) / tm1.ascent,
 
   // allow descender to drop into the bottom margin, but it can't be bigger than the margin
-  surface.y / (tm1.size.y + abs(tm1.descent) + epsilon),
+  surface_height / (tm1.size.y + abs(tm1.descent) + epsilon),
 ];
+
+// Auto arc: the smallest arc wide enough for the text at its full height (or its manual size).
+arc_options = [45, 90, 120, 150, 180];
+needed_width = (Auto_text_size ? min(height_ratios) : Text_size) * tm1.size.x + margin.x * 2;
+fitting_arcs = [for (a = arc_options) if (a * mm_per_degree >= needed_width) a];
+arc = Arc != 0 ? Arc : len(fitting_arcs) > 0 ? fitting_arcs[0] : 180;
+echo("arc", arc);
+
+surface = [
+  // width uses the diameter halfway between top and bottom
+  arc * mm_per_degree,
+  surface_height,
+];
+echo("surface", surface);
+
+ratios = concat([(surface.x - margin.x * 2) / tm1.size.x], height_ratios);
 
 echo("ratios", ratios);
 auto_size = min(ratios);
@@ -156,19 +166,19 @@ echo("descent ", final_size * tm1.descent);
 
 horizontal_space_mm = (surface.x - text_surface.x) / 2;
 horizontal_space_degree = (horizontal_space_mm + Adjust_horizontal) / mm_per_degree;
-eastwest = horizontal_space_degree + ( (180 - Arc) / 2);
+eastwest = horizontal_space_degree + ( (180 - arc) / 2);
 
 updown = -(tm1.ascent * final_size) / 2 + Adjust_vertical;
 
 xscale(base.stretch)
 color("lightgrey") union() {
     difference() {
-      zrot((180 - Arc) / 2 - 90) diff() {
-          pie_slice(height=base.height, ang=Arc, d1=base.dbottom + plate_thickness, d2=base.dtop + plate_thickness);
-          tag("remove") translate([-epsilon, -epsilon, -epsilon]) pie_slice(height=base.height + epsilon * 2, ang=Arc, d1=base.dbottom, d2=base.dtop);
+      zrot((180 - arc) / 2 - 90) diff() {
+          pie_slice(height=base.height, ang=arc, d1=base.dbottom + plate_thickness, d2=base.dtop + plate_thickness);
+          tag("remove") translate([-epsilon, -epsilon, -epsilon]) pie_slice(height=base.height + epsilon * 2, ang=arc, d1=base.dbottom, d2=base.dtop);
         }
 
-      if (Arc > 90) {
+      if (arc > 90) {
         zrot(-90) zrot_copies([45, -45])
             up(base.height + 0.5) xrot(-90) left(0.25) linear_extrude(base.dbottom) polygon([[0, 0], [0.5, 0], [0.5, 1], [0.25, 1.25], [0, 1]]);
       }
