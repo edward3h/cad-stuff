@@ -10,6 +10,12 @@ Tick **Uppercase** to put the name on the plate in capitals. It converts a-z and
 letters of western European languages; other characters stay as typed. STL file names keep the
 name as typed. Gang import uses the same setting.
 
+## Auto arc
+
+Choose **Auto** under **Arc** to get the smallest arc that fits the name with the text as tall as
+the plate allows. Names too long for 180° are shrunk to fit. With **Auto text size** off, it picks
+the smallest arc that fits the chosen size.
+
 ## Accented letters
 
 Caliban Angelus, First Legion and both Deathwatch fonts have no accented letters, so the plate
