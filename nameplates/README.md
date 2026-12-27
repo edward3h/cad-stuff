@@ -4,6 +4,19 @@ An OpenSCAD model for base nameplates (`nameplate.scad`), published as a web gen
 https://nameplates.ordoacerbus.com/ using
 [web-openscad-editor](https://github.com/yawkat/web-openscad-editor).
 
+## Capitals
+
+Tick **Uppercase** to put the name on the plate in capitals. It converts a-z and the accented
+letters of western European languages; other characters stay as typed. STL file names keep the
+name as typed. Gang import uses the same setting.
+
+## Accented letters
+
+Caliban Angelus, First Legion and both Deathwatch fonts have no accented letters, so the plate
+shows the plain letter ("Zoë" becomes "Zoe"). Caliban Angelus draws symbols on
+`À Á Â Ã Ä Å È É Ê Ë`; type one of those to put the symbol on the plate. This also means that a name
+which really starts with one, such as "Émile", gets the symbol: type "Emile" instead.
+
 ## Building and publishing the site
 
 ```bash
