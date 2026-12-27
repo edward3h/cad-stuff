@@ -6,6 +6,8 @@ text_on_OpenSCAD
 fonts-private/
 fonts/Caliban Angelus.ttf
 fonts/First Legion.ttf
+fonts/Deathwatch Font.ttf
+fonts/Deathwatch Font v2.ttf
 
 # Generated website
 out/

@@ -2,6 +2,8 @@ include <BOSL2/std.scad>
 include <text_on_OpenSCAD/text_on.scad>
 use <fonts/Underdog-Regular.ttf>
 use <fonts/Caliban Angelus.ttf>
+use <fonts/Deathwatch Font.ttf>
+use <fonts/Deathwatch Font v2.ttf>
 use <fonts/First Legion.ttf>
 use <fonts/ComicNeue-Bold.ttf>
 use <fonts/ConcertOne-Regular.ttf>
@@ -12,7 +14,7 @@ Text = "Your name";
 
 Base_size = "25mm"; // [25mm, 28mm, 32mm, 40mm, 60mm vertical, 60x35 oval]
 
-Font = "Underdog"; // [Anton, Caliban Angelus, Comic Neue, ConcertOne, First Legion, Underdog, UnifrakturMaguntia]
+Font = "Underdog"; // [Anton, Caliban Angelus, Comic Neue, ConcertOne, Deathwatch Font, Deathwatch Font v2, First Legion, Underdog, UnifrakturMaguntia]
 
 // Arc around base. When more than 90°, notches are added to show the 90° arc.
 Arc = 90; // [45:45°, 90:90°,120:120°,150:150°,180:180°]

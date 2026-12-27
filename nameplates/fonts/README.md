@@ -12,8 +12,10 @@ Fonts used by `nameplate.scad`.
 
 ## Not in the repository
 
-`Caliban Angelus.ttf` and `First Legion.ttf` are fan-made fonts with no stated licence. They are
-ignored by Git, so a fresh clone needs its own copies in this folder before the model will render
-with them. Redistribution has not been confirmed with their creator.
+`Caliban Angelus.ttf`, `Deathwatch Font.ttf`, `Deathwatch Font v2.ttf` and `First Legion.ttf` are
+fan-made fonts by MauiMisfit (Reddit), also known as Tyr_One (Discord). They have no stated
+licence. Permission to use them is taken as implied from conversation with their creator;
+redistribution of the files has not been explicitly agreed. They are ignored by Git, so a fresh
+clone needs its own copies in this folder before the model will render with them.
 
 Anton and Comic Neue replaced Impact and Comic Sans MS, which are proprietary.
